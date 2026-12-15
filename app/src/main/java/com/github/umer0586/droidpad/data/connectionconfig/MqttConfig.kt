@@ -36,12 +36,15 @@ data class MqttConfig(
     val password: String = "",
     val useSSL: Boolean = false,
     val useWebsocket: Boolean = false,
-    val mapping: MqttMapping = MqttMapping()
+    val mapping: MqttMapping = MqttMapping(),
+    val rxTopic: String = DEFAULT_RX_TOPIC
 ){
 
     fun toJson() = Json.encodeToString(this)
 
     companion object {
+        const val DEFAULT_RX_TOPIC = "DroidPad/feed"
+
         fun fromJson(json: String) = Json.decodeFromString<MqttConfig>(json)
     }
 

@@ -14,13 +14,18 @@ import kotlinx.serialization.json.put
 internal data class MqttPublication(val topic: String, val payload: String)
 
 /** Translate at the MQTT boundary so the play screen always sees DroidPad events. */
-internal class MqttRouter(private val config: MqttConfig) {
+internal class MqttRouter(
+    private val config: MqttConfig,
+    private val widgets: Map<String, ItemType> = emptyMap()
+) {
     private val mapping = config.mapping
-    private val entries = if (mapping.enabled && mapping.isValid()) mapping.entries else emptyList()
+    private val entries = if (mapping.enabled && mapping.isValid()) {
+        mapping.entries.filter { widgets[it.id] in MqttParameter.supportedTypes }
+    } else emptyList()
     private val inputs = entries.filter { it.subscribe.isNotEmpty() }.groupBy { mapping.topic(it.subscribe) }
     private val outputs = entries.filter { it.publish.isNotEmpty() }.associateBy { it.id }
 
-    val subscriptions = if (mapping.enabled) inputs.keys else setOf("DroidPad/feed")
+    val subscriptions = if (mapping.enabled) inputs.keys else setOf(config.rxTopic)
 
     fun incoming(topic: String, payload: String): List<String> {
         if (!mapping.enabled) return if (topic in subscriptions) listOf(payload) else emptyList()
@@ -28,6 +33,8 @@ internal class MqttRouter(private val config: MqttConfig) {
     }
 
     private fun MqttParameter.event(payload: String): String? {
+        val type = widgets.getValue(id)
+        val binary = type == ItemType.LED || type == ItemType.SWITCH
         val value = if (binary) {
             val active = when (payload) {
                 on -> true
@@ -54,8 +61,9 @@ internal class MqttRouter(private val config: MqttConfig) {
         }
         val id = event["id"] as? JsonPrimitive ?: return null
         val entry = outputs[id.content] ?: return null
-        if (!id.isString || event["type"] != JsonPrimitive(entry.type.name)) return null
-        val payload = when (entry.type) {
+        val type = widgets.getValue(entry.id)
+        if (!id.isString || event["type"] != JsonPrimitive(type.name)) return null
+        val payload = when (type) {
             ItemType.SLIDER -> (event["value"] as? JsonPrimitive)?.floatOrNull
                 ?.takeIf { it.isFinite() }?.toString() ?: return null
             ItemType.SWITCH -> when ((event["state"] as? JsonPrimitive)?.booleanOrNull) {

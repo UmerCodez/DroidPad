@@ -210,7 +210,11 @@ class ControlPadPlayScreenViewModel @Inject constructor(
 
             connectionConfigRepository.getConfigForControlPad(controlPad.id)
                 ?.also { connectionConfig ->
-                    connection = connectionFactory.getConnection(connectionConfig, scope = viewModelScope)
+                    connection = connectionFactory.getConnection(
+                        connectionConfig,
+                        scope = viewModelScope,
+                        widgets = controlPadItems.associate { it.itemIdentifier to it.itemType }
+                    )
 
                     if(connection?.connectionType == ConnectionType.UDP)
                         connection?.setup()

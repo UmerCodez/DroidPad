@@ -35,6 +35,7 @@ import com.github.umer0586.droidpad.data.connectionconfig.UUID_SSP
 import com.github.umer0586.droidpad.data.connectionconfig.WebsocketConfig
 import com.github.umer0586.droidpad.data.connectionconfig.WebsocketServerConfig
 import com.github.umer0586.droidpad.data.database.entities.ConnectionType
+import com.github.umer0586.droidpad.data.database.entities.ItemType
 import com.github.umer0586.droidpad.data.repositories.ConnectionConfigRepository
 import com.github.umer0586.droidpad.data.repositories.ControlPadRepository
 import com.github.umer0586.droidpad.data.util.bluetooth.BluetoothUtil
@@ -53,9 +54,10 @@ data class ConnectionConfigScreenState(
     val host: String = "127.0.0.1",
     val port: Int = 8080,
     val clientId: String = "DroidPad",
+    val rxTopic: String = MqttConfig.DEFAULT_RX_TOPIC,
     val topic: String = "DroidPad/Events",
     val mapping: MqttMapping = MqttMapping(),
-    val widgets: List<MqttParameter> = emptyList(),
+    val widgets: Map<String, ItemType> = emptyMap(),
     val hasInputError: Boolean = false,
     val useCredentials: Boolean = false,
     val username: String = "",
@@ -79,13 +81,17 @@ data class ConnectionConfigScreenState(
             else -> true
         }
 
+    val hasRxTopicError: Boolean
+        get() = rxTopic.isBlank() || rxTopic.any { it in "#+\u0000" } || rxTopic.encodeToByteArray().size > 65535
+
+    val hasTxTopicError: Boolean
+        get() = topic.isEmpty() || topic.any { it.isWhitespace() }
+
     val hasMqttTopicError: Boolean
         get() = if (mapping.enabled) {
-            !mapping.isValid() || mapping.entries.any { entry ->
-                widgets.none { it.id == entry.id && it.type == entry.type }
-            }
+            !mapping.isValid()
         } else {
-            topic.isEmpty() || topic.any { it.isWhitespace() }
+            hasRxTopicError || hasTxTopicError
         }
 }
 
@@ -97,6 +103,7 @@ sealed interface ConnectionConfigScreenEvent {
     data class OnPortChange(val portNo: String) : ConnectionConfigScreenEvent
     data class OnClientIdChange(val clientId: String) : ConnectionConfigScreenEvent
     data class OnMappingChange(val mapping: MqttMapping) : ConnectionConfigScreenEvent
+    data class OnRxTopicChange(val topic: String) : ConnectionConfigScreenEvent
     data class OnTopicChange(val topic: String) : ConnectionConfigScreenEvent
     data class OnUsernameChange(val username: String) : ConnectionConfigScreenEvent
     data class OnConnectionTimeoutChange(val connectionTimeout: Int) : ConnectionConfigScreenEvent
@@ -177,7 +184,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
             controlPadRepository.getControlPadById(controlPadId)?.let { pad ->
                 val widgets = controlPadRepository.getControlPadItemsOf(pad)
                     .filter { it.itemType in MqttParameter.supportedTypes }
-                    .map { MqttParameter(it.itemIdentifier, it.itemType) }
+                    .associate { it.itemIdentifier to it.itemType }
                 _uiState.update { it.copy(widgets = widgets) }
             }
             connectionConfigRepository.getConfigForControlPad(controlPadId)
@@ -239,6 +246,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                                     host = mqttConfig.brokerIp,
                                     port = mqttConfig.brokerPort,
                                     clientId = mqttConfig.clientId,
+                                    rxTopic = mqttConfig.rxTopic,
                                     topic = mqttConfig.topic,
                                     mapping = mqttConfig.mapping,
                                     useCredentials = mqttConfig.useCredentials,
@@ -332,6 +340,10 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                 _uiState.update { it.copy(mapping = event.mapping) }
             }
 
+            is ConnectionConfigScreenEvent.OnRxTopicChange -> {
+                _uiState.update { it.copy(rxTopic = event.topic) }
+            }
+
             is ConnectionConfigScreenEvent.OnTopicChange -> {
                 _uiState.update { it.copy(topic = event.topic) }
             }
@@ -404,6 +416,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                     brokerIp = uiState.value.host,
                     brokerPort = uiState.value.port,
                     clientId = uiState.value.clientId,
+                    rxTopic = uiState.value.rxTopic,
                     topic = uiState.value.topic,
                     mapping = uiState.value.mapping,
                     useCredentials = uiState.value.useCredentials,

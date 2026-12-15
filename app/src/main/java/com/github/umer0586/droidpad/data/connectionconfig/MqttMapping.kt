@@ -1,7 +1,9 @@
 package com.github.umer0586.droidpad.data.connectionconfig
 
 import com.github.umer0586.droidpad.data.database.entities.ItemType
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 
 @Serializable
 data class MqttMapping(
@@ -25,24 +27,20 @@ data class MqttMapping(
     }
 }
 
+// Older mappings included a widget type. The current pad is authoritative.
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 @Serializable
 data class MqttParameter(
     val id: String,
-    val type: ItemType,
     val subscribe: String = "",
     val publish: String = "",
     val on: String = "ON",
     val off: String = "OFF"
 ) {
-    val binary get() = type == ItemType.LED || type == ItemType.SWITCH
-    val canPublish get() = type == ItemType.SLIDER || type == ItemType.SWITCH
-
-    internal fun isValid(): Boolean {
-        if (id.isBlank() || type !in supportedTypes) return false
-        if (subscribe.isEmpty() && publish.isEmpty()) return false
-        if (!canPublish && publish.isNotEmpty()) return false
-        return !binary || (on.isNotEmpty() && off.isNotEmpty() && on != off)
-    }
+    internal fun isValid(): Boolean =
+        id.isNotBlank() && (subscribe.isNotEmpty() || publish.isNotEmpty()) &&
+            on.isNotEmpty() && off.isNotEmpty() && on != off
 
     companion object {
         val supportedTypes = setOf(ItemType.GAUGE, ItemType.LED, ItemType.SLIDER, ItemType.SWITCH)

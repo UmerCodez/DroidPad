@@ -29,23 +29,32 @@ import com.github.umer0586.droidpad.data.connectionconfig.WebsocketConfig
 import com.github.umer0586.droidpad.data.connectionconfig.WebsocketServerConfig
 import com.github.umer0586.droidpad.data.database.entities.ConnectionConfig
 import com.github.umer0586.droidpad.data.database.entities.ConnectionType
+import com.github.umer0586.droidpad.data.database.entities.ItemType
 import kotlinx.coroutines.CoroutineScope
 
 
 interface ConnectionFactory {
-    fun getConnection(connectionConfig: ConnectionConfig, scope : CoroutineScope) : Connection
+    fun getConnection(
+        connectionConfig: ConnectionConfig,
+        scope: CoroutineScope,
+        widgets: Map<String, ItemType>
+    ) : Connection
 }
 
 class ConnectionFactoryImpl(private val appContext: Context) : ConnectionFactory {
 
-    override fun getConnection(connectionConfig: ConnectionConfig, scope : CoroutineScope) =
+    override fun getConnection(
+        connectionConfig: ConnectionConfig,
+        scope: CoroutineScope,
+        widgets: Map<String, ItemType>
+    ) =
         when(connectionConfig.connectionType) {
             ConnectionType.TCP -> TCPConnection(TCPConfig.fromJson(connectionConfig.configJson), scope = scope)
             ConnectionType.UDP -> UDPConnection(UDPConfig.fromJson(connectionConfig.configJson))
             ConnectionType.WEBSOCKET -> WebsocketConnection(WebsocketConfig.fromJson(connectionConfig.configJson), scope = scope)
             ConnectionType.WEBSOCKET_SERVER -> WebsocketServerConnection(WebsocketServerConfig.fromJson(connectionConfig.configJson), context = appContext, scope = scope)
-            ConnectionType.MQTT_V5 -> Mqttv5Connection(MqttConfig.fromJson(connectionConfig.configJson))
-            ConnectionType.MQTT_V3 -> Mqttv3Connection(MqttConfig.fromJson(connectionConfig.configJson))
+            ConnectionType.MQTT_V5 -> Mqttv5Connection(MqttConfig.fromJson(connectionConfig.configJson), widgets = widgets)
+            ConnectionType.MQTT_V3 -> Mqttv3Connection(MqttConfig.fromJson(connectionConfig.configJson), widgets = widgets)
             ConnectionType.BLUETOOTH_LE -> BluetoothLEConnection(context = appContext , config = BluetoothLEConfig.fromJson(connectionConfig.configJson))
             ConnectionType.BLUETOOTH -> BluetoothConnection(context = appContext , bluetoothConfig = BluetoothConfig.fromJson(connectionConfig.configJson))
         }

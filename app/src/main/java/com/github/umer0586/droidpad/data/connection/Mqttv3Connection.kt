@@ -21,6 +21,7 @@ package com.github.umer0586.droidpad.data.connection
 
 import com.github.umer0586.droidpad.data.connectionconfig.MqttConfig
 import com.github.umer0586.droidpad.data.database.entities.ConnectionType
+import com.github.umer0586.droidpad.data.database.entities.ItemType
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,10 +42,11 @@ import java.net.SocketTimeoutException
 class Mqttv3Connection(
     val mqttConfig: MqttConfig,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    widgets: Map<String, ItemType> = emptyMap()
 ) : Connection(), MqttCallback {
 
-    private val router = MqttRouter(mqttConfig)
+    private val router = MqttRouter(mqttConfig, widgets)
     private var mqttAsyncClient: MqttAsyncClient? = null
     private var memoryPersistence: MemoryPersistence? = null
     private var connectionOptions: MqttConnectOptions? = null
@@ -78,8 +80,8 @@ class Mqttv3Connection(
 
             connectionOptions?.apply {
                 isAutomaticReconnect = false
-                // Do not keep subscriptions from a previous mapping.
-                isCleanSession = mqttConfig.mapping.enabled
+                // Avoid stale subscriptions when using custom topics.
+                isCleanSession = mqttConfig.mapping.enabled || mqttConfig.rxTopic != MqttConfig.DEFAULT_RX_TOPIC
                 connectionTimeout = mqttConfig.connectionTimeoutSecs
 
                 if(mqttConfig.useCredentials){

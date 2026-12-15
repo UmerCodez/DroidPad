@@ -24,13 +24,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MqttRouterTest {
-    private val gauge = MqttParameter("temp", ItemType.GAUGE, subscribe = "temperature")
-    private val slider = MqttParameter("target", ItemType.SLIDER, "target", "target/set")
-    private val led = MqttParameter("avail", ItemType.LED, "status", on = "online", off = "offline")
-    private val toggle = MqttParameter("power", ItemType.SWITCH, "state", "set", "1", "0")
+    private val gauge = MqttParameter("temp", subscribe = "temperature")
+    private val slider = MqttParameter("target", "target", "target/set")
+    private val led = MqttParameter("avail", "status", on = "online", off = "offline")
+    private val toggle = MqttParameter("power", "state", "set", "1", "0")
     private val mapping = MqttMapping(true, "room/", listOf(gauge, slider, led, toggle))
     private val config = MqttConfig(mapping = mapping)
-    private val router = MqttRouter(config)
+    private val widgets = mapOf(
+        "temp" to ItemType.GAUGE, "target" to ItemType.SLIDER,
+        "avail" to ItemType.LED, "power" to ItemType.SWITCH
+    )
+    private val router = MqttRouter(config, widgets)
 
     @Test
     fun oldConfigurationPreservesJsonAndTopics() {
@@ -42,6 +46,19 @@ class MqttRouterTest {
         assertEquals(setOf("DroidPad/feed"), legacy.subscriptions)
         assertEquals(listOf(data), legacy.incoming("DroidPad/feed", data))
         assertEquals(MqttPublication("commands", data), legacy.outgoing(data))
+    }
+
+    @Test
+    fun customReceiveTopicIsIndependentOfTransmitAndManualMappings() {
+        val settings = MqttConfig(topic = "commands", rxTopic = "room/feed")
+        val json = MqttRouter(MqttConfig.fromJson(settings.toJson()))
+        assertEquals(setOf("room/feed"), json.subscriptions)
+        assertEquals(listOf("{}"), json.incoming("room/feed", "{}"))
+        assertTrue(json.incoming("DroidPad/feed", "{}").isEmpty())
+        assertEquals(MqttPublication("commands", "{}"), json.outgoing("{}"))
+        val mapped = MqttRouter(settings.copy(mapping = mapping), widgets)
+        assertEquals(router.subscriptions, mapped.subscriptions)
+        assertTrue(mapped.incoming("room/feed", "{}").isEmpty())
     }
 
     @Test
@@ -84,7 +101,7 @@ class MqttRouterTest {
     fun oneWayMappingsDoNotFallBackToJson() {
         val input = slider.copy(publish = "")
         val output = toggle.copy(subscribe = "")
-        val oneWay = MqttRouter(config.copy(mapping = MqttMapping(true, entries = listOf(input, output))))
+        val oneWay = MqttRouter(config.copy(mapping = MqttMapping(true, entries = listOf(input, output))), widgets)
         assertEquals(setOf("target"), oneWay.subscriptions)
         assertNull(oneWay.outgoing(SliderEvent("target", value = 22f).toJson()))
         assertEquals(MqttPublication("set", "0"), oneWay.outgoing(SwitchEvent("power", state = false).toJson()))
@@ -92,8 +109,8 @@ class MqttRouterTest {
 
     @Test
     fun bothClientsDeliverMappedReadings() = runTest {
-        val v3 = Mqttv3Connection(config, scope = this)
-        val v5 = Mqttv5Connection(config, scope = this)
+        val v3 = Mqttv3Connection(config, scope = this, widgets = widgets)
+        val v5 = Mqttv5Connection(config, scope = this, widgets = widgets)
         val expected = GaugeEvent("temp", value = 20f)
         v3.receivedData.test {
             v3.messageArrived("room/temperature", V3Message("20".toByteArray()))
@@ -110,7 +127,6 @@ class MqttRouterTest {
         assertFalse(mapping.copy(entries = listOf(gauge, gauge)).isValid())
         assertFalse(mapping.copy(prefix = "room/+").isValid())
         assertFalse(mapping.copy(entries = listOf(led.copy(off = led.on))).isValid())
-        assertFalse(mapping.copy(entries = listOf(gauge.copy(publish = "out"))).isValid())
         assertFalse(mapping.copy(entries = listOf(gauge.copy(subscribe = ""))).isValid())
     }
 }
