@@ -46,10 +46,14 @@ class MqttMappingSettingsTest {
         val tx = compose.onNodeWithText("TX Topic")
         assertTrue(rx.fetchSemanticsNode().boundsInRoot.bottom <= tx.fetchSemanticsNode().boundsInRoot.top)
         compose.onNodeWithText("DroidPad/feed").assertExists()
+        val guide = compose.onNodeWithText("Sending JSON Messages to DroidPad")
+        guide.assertExists()
         rx.performTextReplacement("room/feed")
         compose.onNode(isToggleable()).performClick()
         rx.assertDoesNotExist()
         tx.assertDoesNotExist()
+        guide.assertDoesNotExist()
+        compose.onNodeWithText("plain-text UTF-8", substring = true).assertExists()
         compose.onNode(isToggleable()).performClick()
         compose.onNodeWithText("room/feed").assertExists()
     }
@@ -84,10 +88,11 @@ class MqttMappingSettingsTest {
         publish.assertDoesNotExist()
         settings.performClick()
         publish.performTextReplacement("room/setpoint/set")
+        compose.onNodeWithContentDescription("Limit TX to 1 Hz").performClick()
         settings.performClick()
         publish.assertDoesNotExist()
         compose.runOnIdle {
-            assertEquals(slider.copy(subscribe = "room/setpoint", publish = "room/setpoint/set"),
+            assertEquals(slider.copy(subscribe = "room/setpoint", publish = "room/setpoint/set", limitTxTo1Hz = true),
                 state.mapping.entries.single())
         }
         settings.performClick()

@@ -11,7 +11,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.put
 
-internal data class MqttPublication(val topic: String, val payload: String)
+internal data class MqttPublication(
+    val topic: String,
+    val payload: String,
+    val limitedRowId: String? = null
+)
 
 /** Translate at the MQTT boundary so the play screen always sees DroidPad events. */
 internal class MqttRouter(
@@ -53,7 +57,7 @@ internal class MqttRouter(
     }
 
     fun outgoing(data: String): MqttPublication? {
-        if (!mapping.enabled) return MqttPublication(config.topic, data)
+        if (!mapping.enabled) return MqttPublication(config.txTopic, data)
         val event = try {
             Json.parseToJsonElement(data) as? JsonObject ?: return null
         } catch (_: IllegalArgumentException) {
@@ -73,6 +77,6 @@ internal class MqttRouter(
             }
             else -> return null
         }
-        return MqttPublication(mapping.topic(entry.publish), payload)
+        return MqttPublication(mapping.topic(entry.publish), payload, entry.id.takeIf { entry.limitTxTo1Hz })
     }
 }

@@ -1,9 +1,8 @@
 package com.github.umer0586.droidpad.data.connectionconfig
 
+import com.github.umer0586.droidpad.data.database.entities.ControlPadItem
 import com.github.umer0586.droidpad.data.database.entities.ItemType
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 
 @Serializable
 data class MqttMapping(
@@ -21,22 +20,18 @@ data class MqttMapping(
 
     private fun validTopic(name: String): Boolean {
         if (name.isEmpty()) return true // This direction is disabled.
-        val path = topic(name)
-        return name.isNotBlank() && path.none { it in "#+\u0000" } &&
-            path.encodeToByteArray().size <= 65535
+        return name.isNotBlank() && MqttTopics.isExact(topic(name))
     }
 }
 
-// Older mappings included a widget type. The current pad is authoritative.
-@OptIn(ExperimentalSerializationApi::class)
-@JsonIgnoreUnknownKeys
 @Serializable
 data class MqttParameter(
     val id: String,
     val subscribe: String = "",
     val publish: String = "",
     val on: String = "ON",
-    val off: String = "OFF"
+    val off: String = "OFF",
+    val limitTxTo1Hz: Boolean = false
 ) {
     internal fun isValid(): Boolean =
         id.isNotBlank() && (subscribe.isNotEmpty() || publish.isNotEmpty()) &&
@@ -46,3 +41,8 @@ data class MqttParameter(
         val supportedTypes = setOf(ItemType.GAUGE, ItemType.LED, ItemType.SLIDER, ItemType.SWITCH)
     }
 }
+
+// A label can share an identifier with a gauge. Filter before indexing by ID.
+internal fun List<ControlPadItem>.mqttWidgets(): Map<String, ItemType> =
+    filter { it.itemType in MqttParameter.supportedTypes }
+        .associate { it.itemIdentifier to it.itemType }

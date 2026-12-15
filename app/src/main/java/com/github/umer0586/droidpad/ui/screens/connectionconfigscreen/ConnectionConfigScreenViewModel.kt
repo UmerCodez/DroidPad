@@ -27,13 +27,14 @@ import com.github.umer0586.droidpad.data.connectionconfig.BluetoothConfig
 import com.github.umer0586.droidpad.data.connectionconfig.BluetoothLEConfig
 import com.github.umer0586.droidpad.data.connectionconfig.MqttConfig
 import com.github.umer0586.droidpad.data.connectionconfig.MqttMapping
-import com.github.umer0586.droidpad.data.connectionconfig.MqttParameter
+import com.github.umer0586.droidpad.data.connectionconfig.MqttTopics
 import com.github.umer0586.droidpad.data.connectionconfig.RemoteBluetoothDevice
 import com.github.umer0586.droidpad.data.connectionconfig.TCPConfig
 import com.github.umer0586.droidpad.data.connectionconfig.UDPConfig
 import com.github.umer0586.droidpad.data.connectionconfig.UUID_SSP
 import com.github.umer0586.droidpad.data.connectionconfig.WebsocketConfig
 import com.github.umer0586.droidpad.data.connectionconfig.WebsocketServerConfig
+import com.github.umer0586.droidpad.data.connectionconfig.mqttWidgets
 import com.github.umer0586.droidpad.data.database.entities.ConnectionType
 import com.github.umer0586.droidpad.data.database.entities.ItemType
 import com.github.umer0586.droidpad.data.repositories.ConnectionConfigRepository
@@ -55,10 +56,9 @@ data class ConnectionConfigScreenState(
     val port: Int = 8080,
     val clientId: String = "DroidPad",
     val rxTopic: String = MqttConfig.DEFAULT_RX_TOPIC,
-    val topic: String = "DroidPad/Events",
+    val txTopic: String = MqttConfig.DEFAULT_TX_TOPIC,
     val mapping: MqttMapping = MqttMapping(),
     val widgets: Map<String, ItemType> = emptyMap(),
-    val hasInputError: Boolean = false,
     val useCredentials: Boolean = false,
     val username: String = "",
     val password: TextFieldState = TextFieldState(),
@@ -73,19 +73,19 @@ data class ConnectionConfigScreenState(
     val pairedBluetoothDevices: List<RemoteBluetoothDevice> = emptyList(),
     val listenOnAllInterfaces: Boolean = false
 ) {
-    // Read the secure field directly so edits update the Save button without copying the password.
+    private val addressValid get() = isPortNoValid && host.isNotEmpty()
+
     val canSave: Boolean
-        get() = !hasInputError && when (connectionType) {
+        get() = when (connectionType) {
             ConnectionType.MQTT_V3, ConnectionType.MQTT_V5 ->
-                !useCredentials || (username.isNotEmpty() && password.text.isNotEmpty())
-            else -> true
+                addressValid && clientId.isNotEmpty() && !hasMqttTopicError &&
+                    (!useCredentials || (username.isNotEmpty() && password.text.isNotEmpty()))
+            ConnectionType.BLUETOOTH -> selectedBluetoothDevice != null && bluetoothServiceUUID.isNotEmpty()
+            else -> addressValid
         }
 
-    val hasRxTopicError: Boolean
-        get() = rxTopic.isBlank() || rxTopic.any { it in "#+\u0000" } || rxTopic.encodeToByteArray().size > 65535
-
-    val hasTxTopicError: Boolean
-        get() = topic.isEmpty() || topic.any { it.isWhitespace() }
+    val hasRxTopicError get() = !MqttTopics.isExact(rxTopic)
+    val hasTxTopicError get() = !MqttTopics.isValidTx(txTopic)
 
     val hasMqttTopicError: Boolean
         get() = if (mapping.enabled) {
@@ -104,7 +104,7 @@ sealed interface ConnectionConfigScreenEvent {
     data class OnClientIdChange(val clientId: String) : ConnectionConfigScreenEvent
     data class OnMappingChange(val mapping: MqttMapping) : ConnectionConfigScreenEvent
     data class OnRxTopicChange(val topic: String) : ConnectionConfigScreenEvent
-    data class OnTopicChange(val topic: String) : ConnectionConfigScreenEvent
+    data class OnTxTopicChange(val topic: String) : ConnectionConfigScreenEvent
     data class OnUsernameChange(val username: String) : ConnectionConfigScreenEvent
     data class OnConnectionTimeoutChange(val connectionTimeout: Int) : ConnectionConfigScreenEvent
     data class OnSaveClick(val controlPadId: Long) : ConnectionConfigScreenEvent
@@ -146,33 +146,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                 }
             }
         }
-
-        viewModelScope.launch {
-
-            _uiState.collect { uiState ->
-
-                val addressError = !uiState.isPortNoValid || uiState.host.isEmpty()
-                if (uiState.connectionType == ConnectionType.MQTT_V5 || uiState.connectionType == ConnectionType.MQTT_V3) {
-                    _uiState.update {
-                        it.copy(
-                            hasInputError = addressError || uiState.clientId.isEmpty() || uiState.hasMqttTopicError
-                        )
-                    }
-                } else if (uiState.connectionType == ConnectionType.BLUETOOTH) {
-                    _uiState.update {
-                        it.copy(
-                            hasInputError = uiState.selectedBluetoothDevice == null || uiState.bluetoothServiceUUID.isEmpty(),
-                            hasBluetoothPermission = bluetoothUtil.hasBluetoothPermission()
-
-                        )
-                    }
-                } else {
-                    _uiState.update { it.copy(hasInputError = addressError) }
-                }
-            }
-        }
     }
-
 
     private var _onConfigSaved: (() -> Unit)? = null
     fun onConfigSaved(callback: () -> Unit) {
@@ -182,9 +156,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
     fun loadConnectionConfigFor(controlPadId: Long) {
         viewModelScope.launch {
             controlPadRepository.getControlPadById(controlPadId)?.let { pad ->
-                val widgets = controlPadRepository.getControlPadItemsOf(pad)
-                    .filter { it.itemType in MqttParameter.supportedTypes }
-                    .associate { it.itemIdentifier to it.itemType }
+                val widgets = controlPadRepository.getControlPadItemsOf(pad).mqttWidgets()
                 _uiState.update { it.copy(widgets = widgets) }
             }
             connectionConfigRepository.getConfigForControlPad(controlPadId)
@@ -247,7 +219,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                                     port = mqttConfig.brokerPort,
                                     clientId = mqttConfig.clientId,
                                     rxTopic = mqttConfig.rxTopic,
-                                    topic = mqttConfig.topic,
+                                    txTopic = mqttConfig.txTopic,
                                     mapping = mqttConfig.mapping,
                                     useCredentials = mqttConfig.useCredentials,
                                     useSSL = mqttConfig.useSSL,
@@ -274,6 +246,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(
                                     connectionType = config.connectionType,
+                                    hasBluetoothPermission = bluetoothUtil.hasBluetoothPermission(),
                                     bluetoothServiceUUID = bluetoothConfig.serviceUUID,
                                     selectedBluetoothDevice = bluetoothConfig.remoteDevice,
                                     pairedBluetoothDevices = bluetoothUtil.getPairedDevices()
@@ -291,7 +264,13 @@ class ConnectionConfigScreenViewModel @Inject constructor(
     fun onEvent(event: ConnectionConfigScreenEvent) {
         when (event) {
             is ConnectionConfigScreenEvent.OnConnectionTypeChange -> {
-                _uiState.update { it.copy(connectionType = event.connectionType) }
+                _uiState.update {
+                    it.copy(
+                        connectionType = event.connectionType,
+                        hasBluetoothPermission = if (event.connectionType == ConnectionType.BLUETOOTH)
+                            bluetoothUtil.hasBluetoothPermission() else it.hasBluetoothPermission
+                    )
+                }
             }
 
             is ConnectionConfigScreenEvent.OnHostChange -> {
@@ -344,8 +323,8 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                 _uiState.update { it.copy(rxTopic = event.topic) }
             }
 
-            is ConnectionConfigScreenEvent.OnTopicChange -> {
-                _uiState.update { it.copy(topic = event.topic) }
+            is ConnectionConfigScreenEvent.OnTxTopicChange -> {
+                _uiState.update { it.copy(txTopic = event.topic) }
             }
 
             is ConnectionConfigScreenEvent.OnUsernameChange -> {
@@ -417,7 +396,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                     brokerPort = uiState.value.port,
                     clientId = uiState.value.clientId,
                     rxTopic = uiState.value.rxTopic,
-                    topic = uiState.value.topic,
+                    txTopic = uiState.value.txTopic,
                     mapping = uiState.value.mapping,
                     useCredentials = uiState.value.useCredentials,
                     userName = uiState.value.username,

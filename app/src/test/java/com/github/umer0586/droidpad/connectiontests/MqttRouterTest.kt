@@ -12,6 +12,8 @@ import com.github.umer0586.droidpad.data.connection.Mqttv5Connection
 import com.github.umer0586.droidpad.data.connectionconfig.MqttConfig
 import com.github.umer0586.droidpad.data.connectionconfig.MqttMapping
 import com.github.umer0586.droidpad.data.connectionconfig.MqttParameter
+import com.github.umer0586.droidpad.data.connectionconfig.mqttWidgets
+import com.github.umer0586.droidpad.data.database.entities.ControlPadItem
 import com.github.umer0586.droidpad.data.database.entities.ItemType
 import com.github.umer0586.droidpad.ui.components.LEDSTATE
 import kotlinx.coroutines.test.runTest
@@ -50,7 +52,7 @@ class MqttRouterTest {
 
     @Test
     fun customReceiveTopicIsIndependentOfTransmitAndManualMappings() {
-        val settings = MqttConfig(topic = "commands", rxTopic = "room/feed")
+        val settings = MqttConfig(txTopic = "commands", rxTopic = "room/feed")
         val json = MqttRouter(MqttConfig.fromJson(settings.toJson()))
         assertEquals(setOf("room/feed"), json.subscriptions)
         assertEquals(listOf("{}"), json.incoming("room/feed", "{}"))
@@ -67,6 +69,16 @@ class MqttRouterTest {
         assertEquals(setOf("room/temperature", "room/target", "room/status", "room/state"), router.subscriptions)
         assertTrue(router.incoming("room/target/set", "23").isEmpty())
         assertTrue(router.incoming("DroidPad/feed", "{}").isEmpty())
+    }
+
+    @Test
+    fun labelWithSameIdCannotHideGaugeSubscription() {
+        val item = ControlPadItem(itemIdentifier = "temp", controlPadId = 1, itemType = ItemType.GAUGE)
+        val label = item.copy(itemType = ItemType.LABEL)
+        for (items in listOf(listOf(item, label), listOf(label, item))) {
+            val mapped = MqttRouter(config, items.mqttWidgets())
+            assertEquals(setOf("room/temperature"), mapped.subscriptions)
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.github.umer0586.droidpad.ui.screens.connectionconfigscreen
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.github.umer0586.droidpad.data.connectionconfig.MqttMapping
 import com.github.umer0586.droidpad.data.connectionconfig.MqttParameter
 import com.github.umer0586.droidpad.data.database.entities.ItemType
+
+private const val JSON_GUIDE = "https://github.com/UmerCodez/DroidPad/blob/main/README.md" +
+    "#user-content-sending-json-messages-to-droidpad"
 
 @Composable
 internal fun MqttMappingSettings(
@@ -59,17 +65,32 @@ internal fun MqttMappingSettings(
             isError = state.hasRxTopicError
         )
         OutlinedTextField(
-            value = state.topic,
+            value = state.txTopic,
             singleLine = true,
-            onValueChange = { onEvent(ConnectionConfigScreenEvent.OnTopicChange(it)) },
+            onValueChange = { onEvent(ConnectionConfigScreenEvent.OnTxTopicChange(it)) },
             shape = RoundedCornerShape(50),
             label = { Text("TX Topic") },
             isError = state.hasTxTopicError
         )
+        val uriHandler = LocalUriHandler.current
+        val context = LocalContext.current
+        TextButton(onClick = {
+            try {
+                uriHandler.openUri(JSON_GUIDE)
+            } catch (_: IllegalArgumentException) {
+                Toast.makeText(context, "Could not open the JSON guide", Toast.LENGTH_SHORT).show()
+            }
+        }) {
+            Text("Sending JSON Messages to DroidPad")
+        }
         return
     }
 
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Each message carries one plain-text UTF-8 value, such as 21.5 or ON.",
+            style = MaterialTheme.typography.bodySmall
+        )
         MappingField("Topic prefix (optional)", mapping.prefix) { update(mapping.copy(prefix = it)) }
         Row(Modifier.padding(end = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("MQTT topic", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -134,6 +155,16 @@ private fun MappingRow(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (canPublish || type == null || entry.publish.isNotEmpty()) {
                 MappingField("Publish topic (optional)", entry.publish) { change(entry.copy(publish = it)) }
+            }
+            if (canPublish || type == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Limit TX to 1 Hz", Modifier.weight(1f))
+                    Switch(
+                        checked = entry.limitTxTo1Hz,
+                        onCheckedChange = { change(entry.copy(limitTxTo1Hz = it)) },
+                        modifier = Modifier.semantics { contentDescription = "Limit TX to 1 Hz" }
+                    )
+                }
             }
             if (type != null && !canPublish) {
                 Text("This widget only receives messages.", style = MaterialTheme.typography.bodySmall)

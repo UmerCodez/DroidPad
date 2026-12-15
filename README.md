@@ -305,23 +305,9 @@ For example:
 {"id":"s1","type":"SLIDER","value":1.4}\n{"id":"s1","type":"SLIDER","value":1.5}\n{"id":"s1","type":"SLIDER","value":1.4}
 ```
 
-For **MQTT**, **WebSocket**, and **UDP** connections, you can send formatted JSON without the one-line and line feed restrictions, as these are message-based protocols. In JSON mode, MQTT receives messages on **RX Topic** (default `DroidPad/feed`) and sends them to **TX Topic** (default `DroidPad/Events`). Enter an exact receive topic without wildcards. Manual mapping overrides both fields.
+For **WebSocket** and **UDP**, formatted JSON can span multiple lines and needs no trailing newline.
 
-### MQTT topic mapping
-
-For MQTT v3 or v5, enable **Manually specify topics** in connection settings to exchange plain values. Choose **Add row**. Enter the MQTT topic on the left and the DroidPad variable on the right. Type a widget ID or select one from the dropdown. DroidPad looks up the widget type when opening the pad. Unmatched IDs stay saved and are ignored until a matching widget exists. A shared prefix is optional. For example, with prefix `room`, the slider below reads `room/target` and sends a number such as `21.5` to `room/target/set`.
-
-| Widget | Subscribe topic | Publish topic | Payload |
-| --- | --- | --- | --- |
-| Gauge | temperature | | Number |
-| LED | availability | | Set on to `online` and off to `offline` |
-| Slider | target | target/set | Number |
-| Switch | power | power/set | `ON` or `OFF` by default |
-
-Use exact topic names. Open the gear beside a row to edit its publish topic or on/off values, or choose **Delete mapping**. Leave either direction blank on sliders and switches for one-way operation. Gauges and LEDs only receive. Binary values are case-sensitive. Unrecognized values are ignored. Each slider change sends its current value.
-
-While mapping is enabled, only mapped widgets exchange messages. The client starts a clean MQTT session to avoid stale subscriptions. Use a unique client ID. Disable mapping to return to the default JSON protocol.
-
+See the [MQTT guide](README-mqtt.md) for manual MQTT to widget mapping.
 
 ## Important Note for Bluetooth and Bluetooth Low Energy  
 A long Bluetooth device name can cause advertisement failure (In case of BLE). To avoid this issue, use a shorter name. In your device's Bluetooth settings, change the Bluetooth device name to five or fewer characters, such as `dev`.
