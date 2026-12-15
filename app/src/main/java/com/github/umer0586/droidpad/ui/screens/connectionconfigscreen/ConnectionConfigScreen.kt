@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -72,7 +74,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -379,19 +380,15 @@ fun ConnectionConfigScreenContent(
 
                 AnimatedVisibility(uiState.useCredentials) {
 
-                    OutlinedTextField(
-                        value = uiState.password,
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        onValueChange = {
-                            onUiEvent(ConnectionConfigScreenEvent.OnPasswordChange(it))
-                        },
+                    OutlinedSecureTextField(
+                        state = uiState.password,
+                        textObfuscationMode = TextObfuscationMode.RevealLastTyped,
                         shape = RoundedCornerShape(50),
                         label = { Text("Password") },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Lock,
-                                contentDescription = "UserName"
+                                contentDescription = null
                             )
                         }
                     )
@@ -516,7 +513,7 @@ fun ConnectionConfigScreenContent(
                     .padding(itemPadding),
                 contentPadding = PaddingValues(20.dp),
                 onClick = { onUiEvent(ConnectionConfigScreenEvent.OnSaveClick(controlPadId)) },
-                enabled = !uiState.hasInputError,
+                enabled = uiState.canSave,
                 colors = ButtonDefaults.textButtonColors().copy(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary

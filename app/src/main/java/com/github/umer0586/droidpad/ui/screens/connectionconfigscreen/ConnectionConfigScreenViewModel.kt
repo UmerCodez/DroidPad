@@ -20,6 +20,7 @@
 package com.github.umer0586.droidpad.ui.screens.connectionconfigscreen
 
 import android.util.Log
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.umer0586.droidpad.data.connectionconfig.BluetoothConfig
@@ -58,7 +59,7 @@ data class ConnectionConfigScreenState(
     val hasInputError: Boolean = false,
     val useCredentials: Boolean = false,
     val username: String = "",
-    val password: String = "",
+    val password: TextFieldState = TextFieldState(),
     val connectionTimeout: Int = 5,
     val useSSL: Boolean = false,
     val useWebsocket: Boolean = false,
@@ -70,6 +71,14 @@ data class ConnectionConfigScreenState(
     val pairedBluetoothDevices: List<RemoteBluetoothDevice> = emptyList(),
     val listenOnAllInterfaces: Boolean = false
 ) {
+    // Read the secure field directly so edits update the Save button without copying the password.
+    val canSave: Boolean
+        get() = !hasInputError && when (connectionType) {
+            ConnectionType.MQTT_V3, ConnectionType.MQTT_V5 ->
+                !useCredentials || (username.isNotEmpty() && password.text.isNotEmpty())
+            else -> true
+        }
+
     val hasMqttTopicError: Boolean
         get() = if (mapping.enabled) {
             !mapping.isValid() || mapping.entries.any { entry ->
@@ -90,7 +99,6 @@ sealed interface ConnectionConfigScreenEvent {
     data class OnMappingChange(val mapping: MqttMapping) : ConnectionConfigScreenEvent
     data class OnTopicChange(val topic: String) : ConnectionConfigScreenEvent
     data class OnUsernameChange(val username: String) : ConnectionConfigScreenEvent
-    data class OnPasswordChange(val password: String) : ConnectionConfigScreenEvent
     data class OnConnectionTimeoutChange(val connectionTimeout: Int) : ConnectionConfigScreenEvent
     data class OnSaveClick(val controlPadId: Long) : ConnectionConfigScreenEvent
     data class OnQosChange(val qos: Int) : ConnectionConfigScreenEvent
@@ -140,8 +148,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                 if (uiState.connectionType == ConnectionType.MQTT_V5 || uiState.connectionType == ConnectionType.MQTT_V3) {
                     _uiState.update {
                         it.copy(
-                            hasInputError = addressError || uiState.clientId.isEmpty() || uiState.hasMqttTopicError ||
-                                (uiState.useCredentials && (uiState.username.isEmpty() || uiState.password.isEmpty()))
+                            hasInputError = addressError || uiState.clientId.isEmpty() || uiState.hasMqttTopicError
                         )
                     }
                 } else if (uiState.connectionType == ConnectionType.BLUETOOTH) {
@@ -237,7 +244,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                                     useCredentials = mqttConfig.useCredentials,
                                     useSSL = mqttConfig.useSSL,
                                     username = mqttConfig.userName,
-                                    password = mqttConfig.password,
+                                    password = TextFieldState(mqttConfig.password),
                                     connectionTimeout = mqttConfig.connectionTimeoutSecs,
                                     qos = mqttConfig.qos,
                                     useWebsocket = mqttConfig.useWebsocket
@@ -309,7 +316,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
             }
 
             is ConnectionConfigScreenEvent.OnSaveClick -> {
-                saveConfig(event.controlPadId)
+                if (uiState.value.canSave) saveConfig(event.controlPadId)
             }
 
             ConnectionConfigScreenEvent.OnBackPress -> {}
@@ -319,10 +326,6 @@ class ConnectionConfigScreenViewModel @Inject constructor(
 
             is ConnectionConfigScreenEvent.OnConnectionTimeoutChange -> {
                 _uiState.update { it.copy(connectionTimeout = event.connectionTimeout) }
-            }
-
-            is ConnectionConfigScreenEvent.OnPasswordChange -> {
-                _uiState.update { it.copy(password = event.password) }
             }
 
             is ConnectionConfigScreenEvent.OnMappingChange -> {
@@ -405,7 +408,7 @@ class ConnectionConfigScreenViewModel @Inject constructor(
                     mapping = uiState.value.mapping,
                     useCredentials = uiState.value.useCredentials,
                     userName = uiState.value.username,
-                    password = uiState.value.password,
+                    password = uiState.value.password.text.toString(),
                     connectionTimeoutSecs = uiState.value.connectionTimeout,
                     qos = uiState.value.qos,
                     useSSL = uiState.value.useSSL,
