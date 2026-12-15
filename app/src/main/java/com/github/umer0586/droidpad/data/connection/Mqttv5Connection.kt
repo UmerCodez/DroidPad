@@ -45,6 +45,7 @@ class Mqttv5Connection(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 ) : Connection(), MqttCallback {
 
+    private val router = MqttRouter(mqttConfig)
     private var mqttAsyncClient: MqttAsyncClient? = null
     private var memoryPersistence: MemoryPersistence? = null
     private var connectionOptions: MqttConnectionOptions? = null
@@ -78,7 +79,8 @@ class Mqttv5Connection(
 
             connectionOptions?.apply {
                 isAutomaticReconnect = false
-                isCleanStart = false
+                // Do not keep subscriptions from a previous mapping.
+                isCleanStart = mqttConfig.mapping.enabled
                 connectionTimeout = mqttConfig.connectionTimeoutSecs
 
                 if(mqttConfig.useCredentials){
@@ -119,10 +121,11 @@ class Mqttv5Connection(
 
         try {
 
-            val message = MqttMessage(data.toByteArray()).apply {
+            val publication = router.outgoing(data) ?: return@withContext
+            val message = MqttMessage(publication.payload.toByteArray()).apply {
                 qos = mqttConfig.qos
             }
-            mqttAsyncClient?.publish(mqttConfig.topic,message)
+            mqttAsyncClient?.publish(publication.topic, message)
 
         } catch (e: MqttException) {
             e.printStackTrace()
@@ -155,11 +158,19 @@ class Mqttv5Connection(
         exception?.printStackTrace()
     }
 
+    private fun subscribeToTopics() {
+        try {
+            router.subscriptions.forEach { mqttAsyncClient?.subscribe(it, 0) }
+        } catch (e: MqttException) {
+            e.printStackTrace()
+            notifyConnectionState(ConnectionState.MQTT_ERROR)
+        }
+    }
+
     override fun messageArrived(topic: String?, message: MqttMessage?) {
+        if (topic == null || message == null) return
         scope.launch {
-            message?.payload?.let {
-                notifyReceivedData(it.decodeToString())
-            }
+            router.incoming(topic, message.payload.decodeToString()).forEach { notifyReceivedData(it) }
         }
     }
 
@@ -169,7 +180,7 @@ class Mqttv5Connection(
 
     override fun connectComplete(reconnect: Boolean, serverURI: String?) {
         notifyConnectionState(ConnectionState.MQTT_CONNECTED)
-        mqttAsyncClient?.subscribe("DroidPad/feed",0)
+        subscribeToTopics()
     }
 
     override fun authPacketArrived(reasonCode: Int, properties: MqttProperties?) {

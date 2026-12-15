@@ -35,7 +35,8 @@ data class MqttConfig(
     val userName: String = "",
     val password: String = "",
     val useSSL: Boolean = false,
-    val useWebsocket: Boolean = false
+    val useWebsocket: Boolean = false,
+    val mapping: MqttMapping = MqttMapping()
 ){
 
     fun toJson() = Json.encodeToString(this)

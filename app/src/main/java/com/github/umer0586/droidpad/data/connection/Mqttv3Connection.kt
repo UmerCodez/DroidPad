@@ -44,6 +44,7 @@ class Mqttv3Connection(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 ) : Connection(), MqttCallback {
 
+    private val router = MqttRouter(mqttConfig)
     private var mqttAsyncClient: MqttAsyncClient? = null
     private var memoryPersistence: MemoryPersistence? = null
     private var connectionOptions: MqttConnectOptions? = null
@@ -77,7 +78,8 @@ class Mqttv3Connection(
 
             connectionOptions?.apply {
                 isAutomaticReconnect = false
-                isCleanSession = false
+                // Do not keep subscriptions from a previous mapping.
+                isCleanSession = mqttConfig.mapping.enabled
                 connectionTimeout = mqttConfig.connectionTimeoutSecs
 
                 if(mqttConfig.useCredentials){
@@ -92,7 +94,7 @@ class Mqttv3Connection(
                 override fun onSuccess(asyncActionToken: IMqttToken?) {
                     println(asyncActionToken)
                     notifyConnectionState(ConnectionState.MQTT_CONNECTED)
-                    mqttAsyncClient?.subscribe("DroidPad/feed",0)
+                    subscribeToTopics()
                 }
 
                 override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
@@ -126,10 +128,11 @@ class Mqttv3Connection(
 
         try {
 
-            val message = MqttMessage(data.toByteArray()).apply {
+            val publication = router.outgoing(data) ?: return@withContext
+            val message = MqttMessage(publication.payload.toByteArray()).apply {
                 qos = mqttConfig.qos
             }
-            mqttAsyncClient?.publish(mqttConfig.topic,message)
+            mqttAsyncClient?.publish(publication.topic, message)
 
         } catch (e: MqttException) {
             e.printStackTrace()
@@ -158,15 +161,19 @@ class Mqttv3Connection(
         cause?.printStackTrace()
     }
 
+    private fun subscribeToTopics() {
+        try {
+            router.subscriptions.forEach { mqttAsyncClient?.subscribe(it, 0) }
+        } catch (e: MqttException) {
+            e.printStackTrace()
+            notifyConnectionState(ConnectionState.MQTT_ERROR)
+        }
+    }
+
     override fun messageArrived(topic: String?, message: MqttMessage?) {
+        if (topic == null || message == null) return
         scope.launch {
-            topic?.also { topic ->
-                if (topic == "DroidPad/feed") {
-                    message?.also {
-                        notifyReceivedData(it.payload.decodeToString())
-                    }
-                }
-            }
+            router.incoming(topic, message.payload.decodeToString()).forEach { notifyReceivedData(it) }
         }
     }
 

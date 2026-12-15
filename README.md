@@ -305,7 +305,22 @@ For example:
 {"id":"s1","type":"SLIDER","value":1.4}\n{"id":"s1","type":"SLIDER","value":1.5}\n{"id":"s1","type":"SLIDER","value":1.4}
 ```
 
-For **MQTT**, **WebSocket**, and **UDP** connections, you can send formatted JSON without the one-line and line feed restrictions, as these are message-based protocols. For **MQTT** you have to publish to `DroidPad/feed` topic
+For **MQTT**, **WebSocket**, and **UDP** connections, you can send formatted JSON without the one-line and line feed restrictions, as these are message-based protocols. By default, MQTT receives JSON on `DroidPad/feed` and sends JSON to the configured **Topic**.
+
+### MQTT topic mapping
+
+For MQTT v3 or v5, enable **Map topics to widgets** in connection settings to exchange plain values. Choose **Add mapping** and select an existing widget by ID. A shared prefix is optional. For example, with prefix `room`, the following slider reads `room/target` and sends a number such as `21.5` to `room/target/set`.
+
+| Widget | Subscribe topic | Publish topic | Payload |
+| --- | --- | --- | --- |
+| Gauge | temperature | | Number |
+| LED | availability | | Set on to `online` and off to `offline` |
+| Slider | target | target/set | Number |
+| Switch | power | power/set | `ON` or `OFF` by default |
+
+Use exact topic names. Leave either direction blank on sliders and switches for one-way operation. Gauges and LEDs only receive. Binary values are case-sensitive. Unrecognized values are ignored. Each slider change sends its current value.
+
+While mapping is enabled, only mapped widgets exchange messages. The client starts a clean MQTT session to avoid stale subscriptions. Use a unique client ID. Disable mapping to return to the default JSON protocol.
 
 
 ## Important Note for Bluetooth and Bluetooth Low Energy  

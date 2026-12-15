@@ -278,14 +278,7 @@ fun ConnectionConfigScreenContent(
                     isError = uiState.clientId.isEmpty()
                 )
 
-                OutlinedTextField(
-                    value = uiState.topic,
-                    singleLine = true,
-                    onValueChange = {onUiEvent(ConnectionConfigScreenEvent.OnTopicChange(it))},
-                    shape = RoundedCornerShape(50),
-                    label = { Text("Topic") },
-                    isError = uiState.topic.isEmpty() || uiState.topic.contains(Regex("\\s+"))
-                )
+                MqttMappingSettings(uiState, onUiEvent)
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
