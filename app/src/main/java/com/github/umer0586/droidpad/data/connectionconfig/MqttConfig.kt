@@ -19,6 +19,7 @@
 
 package com.github.umer0586.droidpad.data.connectionconfig
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -28,21 +29,48 @@ data class MqttConfig(
     val brokerIp: String = "127.0.0.1",
     val brokerPort: Int = 1883,
     val qos: Int = 2,
-    val topic: String = "DroidPad/Events",
+    @SerialName("topic") val txTopic: String = DEFAULT_TX_TOPIC,
     val connectionTimeoutSecs: Int = 5,
     val clientId: String = "DroidPad",
     val useCredentials: Boolean = false,
     val userName: String = "",
     val password: String = "",
     val useSSL: Boolean = false,
-    val useWebsocket: Boolean = false
+    val useWebsocket: Boolean = false,
+    val mapping: MqttMapping = MqttMapping(),
+    val rxTopic: String = DEFAULT_RX_TOPIC
 ){
 
     fun toJson() = Json.encodeToString(this)
 
     companion object {
+        const val DEFAULT_TX_TOPIC = "DroidPad/Events"
+        const val DEFAULT_RX_TOPIC = "DroidPad/feed"
+
         fun fromJson(json: String) = Json.decodeFromString<MqttConfig>(json)
     }
 
     val brokerAddress get() = "$brokerIp:$brokerPort"
+
+    val brokerUri: String
+        get() {
+            val scheme = when {
+                useWebsocket && useSSL -> "wss"
+                useWebsocket -> "ws"
+                useSSL -> "ssl"
+                else -> "tcp"
+            }
+            return "$scheme://$brokerAddress"
+        }
+
+    // Avoid stale subscriptions when using custom topics.
+    val cleanSession get() = mapping.enabled || rxTopic != DEFAULT_RX_TOPIC
+}
+
+internal object MqttTopics {
+    fun isExact(topic: String): Boolean =
+        topic.isNotBlank() && topic.none { it in "#+\u0000" } && topic.encodeToByteArray().size <= 65535
+
+    // Keep the original JSON transmit field's whitespace rule.
+    fun isValidTx(topic: String): Boolean = topic.isNotEmpty() && topic.none { it.isWhitespace() }
 }

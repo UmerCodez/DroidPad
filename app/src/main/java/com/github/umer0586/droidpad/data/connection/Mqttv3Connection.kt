@@ -21,11 +21,11 @@ package com.github.umer0586.droidpad.data.connection
 
 import com.github.umer0586.droidpad.data.connectionconfig.MqttConfig
 import com.github.umer0586.droidpad.data.database.entities.ConnectionType
+import com.github.umer0586.droidpad.data.database.entities.ItemType
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.eclipse.paho.client.mqttv3.IMqttActionListener
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
@@ -39,10 +39,11 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import java.net.SocketTimeoutException
 
 class Mqttv3Connection(
-    val mqttConfig: MqttConfig,
-    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher)
-) : Connection(), MqttCallback {
+    mqttConfig: MqttConfig,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    widgets: Map<String, ItemType> = emptyMap()
+) : MqttConnection(mqttConfig, ioDispatcher, scope, widgets), MqttCallback {
 
     private var mqttAsyncClient: MqttAsyncClient? = null
     private var memoryPersistence: MemoryPersistence? = null
@@ -53,31 +54,17 @@ class Mqttv3Connection(
 
     override suspend fun setup() = withContext<Unit>(ioDispatcher) {
 
-        val broker = if (mqttConfig.useSSL) {
-            if (mqttConfig.useWebsocket)
-                "wss://${mqttConfig.brokerIp}:${mqttConfig.brokerPort}"
-            else
-                "ssl://${mqttConfig.brokerIp}:${mqttConfig.brokerPort}"
-        } else {
-            if (mqttConfig.useWebsocket)
-                "ws://${mqttConfig.brokerIp}:${mqttConfig.brokerPort}"
-            else
-                "tcp://${mqttConfig.brokerIp}:${mqttConfig.brokerPort}"
-        }
         memoryPersistence = MemoryPersistence()
         connectionOptions = MqttConnectOptions()
 
         try {
-
-
             notifyConnectionState(ConnectionState.MQTT_CONNECTING)
 
-            mqttAsyncClient = MqttAsyncClient(broker,mqttConfig.clientId, memoryPersistence)
-
+            mqttAsyncClient = MqttAsyncClient(mqttConfig.brokerUri, mqttConfig.clientId, memoryPersistence)
 
             connectionOptions?.apply {
                 isAutomaticReconnect = false
-                isCleanSession = false
+                isCleanSession = mqttConfig.cleanSession
                 connectionTimeout = mqttConfig.connectionTimeoutSecs
 
                 if(mqttConfig.useCredentials){
@@ -91,8 +78,7 @@ class Mqttv3Connection(
             mqttAsyncClient?.connect(connectionOptions,null,object: IMqttActionListener {
                 override fun onSuccess(asyncActionToken: IMqttToken?) {
                     println(asyncActionToken)
-                    notifyConnectionState(ConnectionState.MQTT_CONNECTED)
-                    mqttAsyncClient?.subscribe("DroidPad/feed",0)
+                    onConnected()
                 }
 
                 override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable?) {
@@ -117,62 +103,33 @@ class Mqttv3Connection(
             e.printStackTrace()
             notifyConnectionState(ConnectionState.MQTT_ERROR)
         }
-
-
-
     }
 
-    override suspend fun sendData(data: String) = withContext<Unit>(ioDispatcher){
-
-        try {
-
-            val message = MqttMessage(data.toByteArray()).apply {
-                qos = mqttConfig.qos
-            }
-            mqttAsyncClient?.publish(mqttConfig.topic,message)
-
-        } catch (e: MqttException) {
-            e.printStackTrace()
-            notifyConnectionState(ConnectionState.MQTT_ERROR)
-        }
-
-
+    override fun publish(topic: String, payload: ByteArray) {
+        val message = MqttMessage(payload).apply { qos = mqttConfig.qos }
+        mqttAsyncClient?.publish(topic, message)
     }
 
-    override suspend fun tearDown() = withContext<Unit>(ioDispatcher){
-        try {
-
-            mqttAsyncClient?.disconnect()
-            mqttAsyncClient?.close()
-            notifyConnectionState(ConnectionState.MQTT_DISCONNECTED)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            notifyConnectionState(ConnectionState.MQTT_ERROR)
-        }
-
+    override fun subscribe(topic: String, qos: Int) {
+        mqttAsyncClient?.subscribe(topic, qos)
     }
 
+    override fun closeClient() {
+        mqttAsyncClient?.disconnect()
+        mqttAsyncClient?.close()
+    }
 
     override fun connectionLost(cause: Throwable?) {
-        notifyConnectionState(ConnectionState.MQTT_DISCONNECTED)
+        onDisconnected()
         cause?.printStackTrace()
     }
 
     override fun messageArrived(topic: String?, message: MqttMessage?) {
-        scope.launch {
-            topic?.also { topic ->
-                if (topic == "DroidPad/feed") {
-                    message?.also {
-                        notifyReceivedData(it.payload.decodeToString())
-                    }
-                }
-            }
-        }
+        receive(topic, message?.payload)
     }
 
     override fun deliveryComplete(token: IMqttDeliveryToken?) {
 
     }
-
 
 }

@@ -305,8 +305,9 @@ For example:
 {"id":"s1","type":"SLIDER","value":1.4}\n{"id":"s1","type":"SLIDER","value":1.5}\n{"id":"s1","type":"SLIDER","value":1.4}
 ```
 
-For **MQTT**, **WebSocket**, and **UDP** connections, you can send formatted JSON without the one-line and line feed restrictions, as these are message-based protocols. For **MQTT** you have to publish to `DroidPad/feed` topic
+For **WebSocket** and **UDP**, formatted JSON can span multiple lines and needs no trailing newline.
 
+See the [MQTT guide](README-mqtt.md) for manual MQTT to widget mapping.
 
 ## Important Note for Bluetooth and Bluetooth Low Energy  
 A long Bluetooth device name can cause advertisement failure (In case of BLE). To avoid this issue, use a shorter name. In your device's Bluetooth settings, change the Bluetooth device name to five or fewer characters, such as `dev`.

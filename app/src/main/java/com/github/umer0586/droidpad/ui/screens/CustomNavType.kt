@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 //https://www.youtube.com/watch?v=qBxaZ071N0c
 // Compose type safe navigation doesn't support custom types we have to use this workaround
 object CustomNavType {
+    // Navigation decodes route arguments before calling parseValue. Decoding again corrupts literal percent signs.
 
     val ControlPadType = object : NavType<ControlPad>(isNullableAllowed = true) {
         override fun get(bundle: Bundle, key: String): ControlPad? {
@@ -17,7 +18,7 @@ object CustomNavType {
         }
 
         override fun parseValue(value: String): ControlPad {
-            return Json.decodeFromString(Uri.decode(value))
+            return Json.decodeFromString(value)
         }
 
         override fun serializeAsValue(value: ControlPad): String {
@@ -36,7 +37,7 @@ object CustomNavType {
         }
 
         override fun parseValue(value: String): ExternalData? {
-            return Json.decodeFromString(Uri.decode(value))
+            return Json.decodeFromString(value)
         }
 
         override fun serializeAsValue(value: ExternalData?): String {

@@ -49,6 +49,7 @@ import com.github.umer0586.droidpad.data.connection.TCPConnection
 import com.github.umer0586.droidpad.data.connection.UDPConnection
 import com.github.umer0586.droidpad.data.connection.WebsocketConnection
 import com.github.umer0586.droidpad.data.connection.WebsocketServerConnection
+import com.github.umer0586.droidpad.data.connectionconfig.mqttWidgets
 import com.github.umer0586.droidpad.data.database.entities.ConnectionType
 import com.github.umer0586.droidpad.data.database.entities.ControlPad
 import com.github.umer0586.droidpad.data.database.entities.ControlPadItem
@@ -210,7 +211,11 @@ class ControlPadPlayScreenViewModel @Inject constructor(
 
             connectionConfigRepository.getConfigForControlPad(controlPad.id)
                 ?.also { connectionConfig ->
-                    connection = connectionFactory.getConnection(connectionConfig, scope = viewModelScope)
+                    connection = connectionFactory.getConnection(
+                        connectionConfig,
+                        scope = viewModelScope,
+                        widgets = controlPadItems.mqttWidgets()
+                    )
 
                     if(connection?.connectionType == ConnectionType.UDP)
                         connection?.setup()
